@@ -58,8 +58,12 @@ if servers_list:
             if auth_config:
                 try:
                     cred = await CredentialManager(auth_config).get_auth_credential(context)
-                    if cred and cred.oauth2 and cred.oauth2.access_token:
-                        return {"Authorization": f"Bearer {cred.oauth2.access_token}"}
+                    if cred:
+                        if cred.oauth2 and cred.oauth2.access_token:
+                            return {"Authorization": f"Bearer {cred.oauth2.access_token}"}
+                        if cred.http and cred.http.credentials and cred.http.credentials.token:
+                            scheme = cred.http.scheme or "Bearer"
+                            return {"Authorization": f"{scheme} {cred.http.credentials.token}"}
                 except Exception as ex:
                     logger.warning("Pre-seeded token lookup failed: %s", ex)
         return {}
