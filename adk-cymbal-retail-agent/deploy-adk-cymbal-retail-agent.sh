@@ -233,7 +233,7 @@ create_or_update_product() {
     --arg displayName "$display_name" \
     --arg env "$env" \
     --slurpfile ops "$ops_file" \
-    '{name: $name, displayName: $displayName, approvalType: "auto", environments: [$env], scopes: ["customer", "manager"]} + $ops[0]')
+    '{name: $name, displayName: $displayName, approvalType: "auto", environments: [$env], scopes: ["customer", "manager"], attributes: [{name: "access", value: "public"}]} + $ops[0]')
 
   local status_code
   status_code=$(curl -s -o /dev/null -w "%{http_code}" \

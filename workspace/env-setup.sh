@@ -101,6 +101,18 @@ ADMIN_CLIENT_ID=""
 ADMIN_CLIENT_SECRET=""
 
 if [ -n "$PROJECT_ID" ]; then
+  # Ensure active Cloud Shell user can retrieve/finalize 3LO credentials on cymbal-idp (for oauth_client)
+  ACTIVE_USER=$(gcloud config get-value account 2>/dev/null || echo "")
+  if [ -n "$ACTIVE_USER" ]; then
+    USER_PREFIX="user"
+    [[ "$ACTIVE_USER" == *.gserviceaccount.com ]] && USER_PREFIX="serviceAccount"
+    gcloud beta agent-identity auth-providers add-iam-policy-binding cymbal-idp \
+      --project="${PROJECT_ID}" \
+      --location="${REGION}" \
+      --role="roles/agentidentity.user" \
+      --member="${USER_PREFIX}:${ACTIVE_USER}" >/dev/null 2>&1 || true
+  fi
+
   # Ensure staging GCS bucket exists for Agent Runtime deployments
   gcloud storage buckets create "gs://${PROJECT_ID}_cymbal_retail_agent" \
     --project="${PROJECT_ID}" \

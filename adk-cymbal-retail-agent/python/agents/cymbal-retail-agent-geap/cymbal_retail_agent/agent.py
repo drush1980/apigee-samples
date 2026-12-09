@@ -19,7 +19,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 import logging
-logging.basicConfig(level=logging.ERROR)
+logging.basicConfig(level=logging.INFO)
 
 from google.adk.agents import Agent
 from .tools import cymbal_mcp, get_current_time
@@ -129,7 +129,13 @@ Always preserve any customer ID, order ID, or relevant parameters provided by th
 
 logging.info("Root Agent initialized successfully. Ready to receive input.")
 
+import vertexai
 from vertexai.preview.reasoning_engines.templates.adk import AdkApp
+
+_project = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("PROJECT_ID")
+_location = os.getenv("GOOGLE_CLOUD_LOCATION") or os.getenv("AGENT_REGISTRY_LOCATION") or "us-central1"
+if _project:
+    vertexai.init(project=_project, location=_location)
 
 # Exported AdkApp entrypoint for source-based deployment (bypasses cloudpickle)
 adk_app = AdkApp(agent=root_agent)

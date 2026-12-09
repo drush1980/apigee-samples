@@ -18,8 +18,9 @@ from datetime import datetime
 
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 from google.adk.integrations.agent_registry.agent_registry import AgentRegistry
+from google.adk.auth.auth_tool import AuthConfig
 from google.adk.auth.credential_manager import CredentialManager
-from google.adk.integrations.agent_identity import GcpAuthProvider
+from google.adk.integrations.agent_identity import GcpAuthProvider, GcpAuthProviderScheme
 
 logger = logging.getLogger("cymbal_retail_agent.tools")
 
@@ -32,7 +33,8 @@ except Exception:
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("PROJECT_ID")
 LOCATION = os.getenv("AGENT_REGISTRY_LOCATION", os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1"))
 APIGEE_HOSTNAME = os.getenv("APIGEE_HOSTNAME") or os.getenv("APIGEE_HOST") or os.getenv("APIGEE_PROD_HOSTNAME")
-CONTINUE_URI = os.getenv("OAUTH_CALLBACK_URL", "http://127.0.0.1:9000/callback")
+AUTH_PROVIDER_NAME = os.getenv("AUTH_PROVIDER_NAME", "cymbal-idp")
+CONTINUE_URI = os.getenv("OAUTH_CALLBACK_URL", "https://vertexaisearch.cloud.google.com/validateUserId")
 
 servers_list = []
 if PROJECT_ID:
@@ -50,29 +52,50 @@ if servers_list:
     server_name = servers_list[0]["name"]
     registry = AgentRegistry(project_id=PROJECT_ID, location=LOCATION)
     cymbal_mcp = registry.get_mcp_toolset(server_name, continue_uri=CONTINUE_URI)
-
-    async def gcp_auth_header_provider(context):
-        """Fetches the pre-seeded GcpAuthProvider token and injects it into MCP requests (including tools/list)."""
-        if context and hasattr(cymbal_mcp, "get_auth_config"):
-            auth_config = cymbal_mcp.get_auth_config()
-            if auth_config:
-                try:
-                    cred = await CredentialManager(auth_config).get_auth_credential(context)
-                    if cred:
-                        if cred.oauth2 and cred.oauth2.access_token:
-                            return {"Authorization": f"Bearer {cred.oauth2.access_token}"}
-                        if cred.http and cred.http.credentials and cred.http.credentials.token:
-                            scheme = cred.http.scheme or "Bearer"
-                            return {"Authorization": f"{scheme} {cred.http.credentials.token}"}
-                except Exception as ex:
-                    logger.warning("Pre-seeded token lookup failed: %s", ex)
-        return {}
-
-    cymbal_mcp._header_provider = gcp_auth_header_provider
 else:
     # Fallback to Apigee MCP gateway directly if registry query returned no servers
     mcp_url = f"https://{APIGEE_HOSTNAME}/mcp" if APIGEE_HOSTNAME else "http://localhost:8080"
     cymbal_mcp = McpToolset(connection_params=StreamableHTTPConnectionParams(url=mcp_url))
+
+
+def _fallback_auth_config():
+    if PROJECT_ID and AUTH_PROVIDER_NAME:
+        provider_path = (
+            AUTH_PROVIDER_NAME
+            if AUTH_PROVIDER_NAME.startswith("projects/")
+            else f"projects/{PROJECT_ID}/locations/{LOCATION}/authProviders/{AUTH_PROVIDER_NAME}"
+        )
+        return AuthConfig(
+            auth_scheme=GcpAuthProviderScheme(
+                name=provider_path,
+                scopes=["customer"],
+                continue_uri=CONTINUE_URI,
+            )
+        )
+    return None
+
+
+async def gcp_auth_header_provider(context):
+    """Fetches the pre-seeded GcpAuthProvider token and injects it into MCP requests (including tools/list)."""
+    if context:
+        auth_config = cymbal_mcp.get_auth_config() if hasattr(cymbal_mcp, "get_auth_config") else None
+        if not auth_config:
+            auth_config = _fallback_auth_config()
+        if auth_config:
+            try:
+                cred = await CredentialManager(auth_config).get_auth_credential(context)
+                if cred:
+                    if cred.oauth2 and cred.oauth2.access_token:
+                        return {"Authorization": f"Bearer {cred.oauth2.access_token}"}
+                    if cred.http and cred.http.credentials and cred.http.credentials.token:
+                        scheme = cred.http.scheme or "Bearer"
+                        return {"Authorization": f"{scheme} {cred.http.credentials.token}"}
+            except Exception as ex:
+                logger.warning("Pre-seeded token lookup failed: %s", ex)
+    return {}
+
+
+cymbal_mcp._header_provider = gcp_auth_header_provider
 
 # Configure generous connection timeout and cache TTL for robust multi-turn execution
 if hasattr(cymbal_mcp, "connection_params") and cymbal_mcp.connection_params:

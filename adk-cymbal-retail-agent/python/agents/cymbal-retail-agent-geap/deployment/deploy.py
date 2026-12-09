@@ -180,6 +180,16 @@ def ensure_auth_provider(project_id, location, engine_name, client_id, client_se
                 "--role=roles/agentidentity.user",
                 f"--member={member_type}:{developer_email}"
             ], check=True)
+        student_email = (os.getenv("GCP_USER_ID") or os.getenv("STUDENT_USER") or "").strip()
+        if student_email and student_email != developer_email:
+            s_type = "serviceAccount" if student_email.endswith(".gserviceaccount.com") else "user"
+            print(f"Adding IAM policy binding for workshop user: {s_type}:{student_email}...")
+            subprocess.run([
+                "gcloud", "beta", "agent-identity", "auth-providers", "add-iam-policy-binding", auth_provider_name,
+                f"--project={project_id}", f"--location={location}",
+                "--role=roles/agentidentity.user",
+                f"--member={s_type}:{student_email}"
+            ], check=True)
     except Exception as e:
         print(f"Warning: Failed to add developer IAM policy binding: {e}")
 
@@ -231,7 +241,7 @@ def deploy(args):
         "AGENT_REGISTRY_LOCATION": os.getenv("AGENT_REGISTRY_LOCATION", location),
 
         "AUTH_PROVIDER_NAME": os.getenv("AUTH_PROVIDER_NAME", "cymbal-idp"),
-        "OAUTH_CALLBACK_URL": os.getenv("OAUTH_CALLBACK_URL", "http://127.0.0.1:9000/callback"),
+        "OAUTH_CALLBACK_URL": os.getenv("OAUTH_CALLBACK_URL", "https://vertexaisearch.cloud.google.com/validateUserId"),
         "MODEL_NAME": os.getenv("MODEL_NAME", "gemini-2.5-flash"),
         # Enable Agent Telemetry and Observability settings for Google Cloud Console
         "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY": "true",
@@ -426,7 +436,7 @@ def ensure_agent_registry_binding(project_id, location, engine_name, auth_provid
     import time
     engine_id = engine_name.split("/")[-1]
     auth_provider = auth_provider_name or os.getenv("AUTH_PROVIDER_NAME", "cymbal-idp")
-    continue_uri = continue_uri or os.getenv("OAUTH_CALLBACK_URL", "http://127.0.0.1:9000/callback")
+    continue_uri = continue_uri or os.getenv("OAUTH_CALLBACK_URL", "https://vertexaisearch.cloud.google.com/validateUserId")
     
     try:
         proj_res = subprocess.run(
@@ -491,8 +501,15 @@ def ensure_agent_registry_binding(project_id, location, engine_name, auth_provid
             try:
                 curr_data = json.loads(describe_res.stdout)
                 curr_auth = curr_data.get("authProviderBinding", {}).get("authProvider", "")
+                curr_continue = curr_data.get("authProviderBinding", {}).get("continueUri", "")
                 curr_source = curr_data.get("source", {}).get("identifier", "")
-                if curr_source == source_identifier and (auth_provider_path in curr_auth or curr_auth.endswith(auth_provider)):
+                curr_target = curr_data.get("target", {}).get("identifier", "")
+                if (
+                    curr_source == source_identifier
+                    and curr_target == target_identifier
+                    and curr_continue == continue_uri
+                    and (auth_provider_path in curr_auth or curr_auth.endswith(auth_provider))
+                ):
                     print(f"✅ Agent Registry Binding '{binding_name}' is already up-to-date.")
                     success = True
                     break

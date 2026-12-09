@@ -390,3 +390,10 @@ else
   set_authz_extension_policy_version "V1"
   echo "✅ Gateway egress IAP Registry-Wide Allow Policy (V1) configured successfully!"
 fi
+
+# Enable Log Analytics on the _Default bucket so Agent Gateway Observability dashboards load immediately
+echo "Enabling Log Analytics on _Default logging bucket for Agent Gateway Observability..."
+gcloud logging buckets update _Default \
+  --location=global \
+  --enable-analytics \
+  --project="$PROJECT_ID" >/dev/null 2>&1 || true

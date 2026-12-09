@@ -36,12 +36,12 @@ from google.adk.events.event import Event
 from google.adk.events.event_actions import EventActions
 from google.genai import types
 
-# Initialize Agent Platform / Vertex AI Client
+# Initialize Agent Platform / Vertex AI Client (fall back to vertexai.Client if google-cloud-aiplatform>=2.x renamed agent_engines)
+import vertexai
 try:
     import agentplatform
-    client_cls = agentplatform.Client
+    client_cls = agentplatform.Client if hasattr(agentplatform.Client, "agent_engines") else vertexai.Client
 except ImportError:
-    import vertexai
     client_cls = vertexai.Client
 
 import google.auth
@@ -152,7 +152,10 @@ async def check_user_credential(user_id: str) -> dict:
     """
     binding = await get_dynamic_auth_binding()
     auth_provider = binding["auth_provider"].lstrip("/")
-    continue_uri = binding["continue_uri"]
+    cs_host = os.getenv("WEB_HOST") or os.getenv("DEVSHELL_WEB_HOST")
+    continue_uri = os.getenv("OAUTH_CALLBACK_URL") or (
+        f"https://9000-{cs_host}/callback" if cs_host else binding["continue_uri"]
+    )
     scopes = binding["scopes"]
 
     headers = get_google_auth_headers()
@@ -426,6 +429,10 @@ async def create_session(request: Optional[SessionRequest] = None):
             remote_session_name = api_response.response.name
         elif hasattr(api_response, "name"):
             remote_session_name = api_response.name
+
+        # Use the server-assigned numeric session ID (required by VertexAiSessionService)
+        if remote_session_name and "/sessions/" in str(remote_session_name):
+            session_id = str(remote_session_name).split("/sessions/")[-1].split("/")[0]
 
         # Eagerly check if the user is authenticated in Agent Identity
         cred_status = await check_user_credential(user_id)
