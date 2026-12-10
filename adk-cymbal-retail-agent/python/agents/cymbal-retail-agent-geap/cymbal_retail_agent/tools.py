@@ -36,6 +36,26 @@ APIGEE_HOSTNAME = os.getenv("APIGEE_HOSTNAME") or os.getenv("APIGEE_HOST") or os
 AUTH_PROVIDER_NAME = os.getenv("AUTH_PROVIDER_NAME", "cymbal-idp")
 CONTINUE_URI = os.getenv("OAUTH_CALLBACK_URL", "https://vertexaisearch.cloud.google.com/validateUserId")
 
+def _fallback_auth_scheme():
+    if PROJECT_ID and AUTH_PROVIDER_NAME:
+        provider_path = (
+            AUTH_PROVIDER_NAME
+            if AUTH_PROVIDER_NAME.startswith("projects/")
+            else f"projects/{PROJECT_ID}/locations/{LOCATION}/authProviders/{AUTH_PROVIDER_NAME}"
+        )
+        return GcpAuthProviderScheme(
+            name=provider_path,
+            scopes=["customer"],
+            continue_uri=CONTINUE_URI,
+        )
+    return None
+
+
+def _fallback_auth_config():
+    scheme = _fallback_auth_scheme()
+    return AuthConfig(auth_scheme=scheme) if scheme else None
+
+
 servers_list = []
 if PROJECT_ID:
     try:
@@ -52,27 +72,21 @@ if servers_list:
     server_name = servers_list[0]["name"]
     registry = AgentRegistry(project_id=PROJECT_ID, location=LOCATION)
     cymbal_mcp = registry.get_mcp_toolset(server_name, continue_uri=CONTINUE_URI)
+    # Ensure get_auth_config() is always populated for ADK _toolset_auth (e.g. Gemini Enterprise 3LO)
+    # even when cymbal-discovery-v1 was synced after initial bootstrap binding to apigee-host.
+    if hasattr(cymbal_mcp, "get_auth_config") and cymbal_mcp.get_auth_config() is None:
+        fallback_scheme = _fallback_auth_scheme()
+        if fallback_scheme:
+            cymbal_mcp._auth_scheme = fallback_scheme
+            cymbal_mcp._auth_config = AuthConfig(auth_scheme=fallback_scheme)
+            cymbal_mcp._binding_registry = None
 else:
     # Fallback to Apigee MCP gateway directly if registry query returned no servers
     mcp_url = f"https://{APIGEE_HOSTNAME}/mcp" if APIGEE_HOSTNAME else "http://localhost:8080"
-    cymbal_mcp = McpToolset(connection_params=StreamableHTTPConnectionParams(url=mcp_url))
-
-
-def _fallback_auth_config():
-    if PROJECT_ID and AUTH_PROVIDER_NAME:
-        provider_path = (
-            AUTH_PROVIDER_NAME
-            if AUTH_PROVIDER_NAME.startswith("projects/")
-            else f"projects/{PROJECT_ID}/locations/{LOCATION}/authProviders/{AUTH_PROVIDER_NAME}"
-        )
-        return AuthConfig(
-            auth_scheme=GcpAuthProviderScheme(
-                name=provider_path,
-                scopes=["customer"],
-                continue_uri=CONTINUE_URI,
-            )
-        )
-    return None
+    cymbal_mcp = McpToolset(
+        connection_params=StreamableHTTPConnectionParams(url=mcp_url),
+        auth_scheme=_fallback_auth_scheme(),
+    )
 
 
 async def gcp_auth_header_provider(context):
