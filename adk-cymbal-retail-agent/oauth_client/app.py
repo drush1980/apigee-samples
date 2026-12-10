@@ -146,16 +146,31 @@ async def get_dynamic_auth_binding() -> dict:
     return DYNAMIC_AUTH_BINDING
 
 
-async def check_user_credential(user_id: str) -> dict:
+def _resolve_callback_url(raw_request: Optional[Request] = None) -> str:
+    """Resolves this oauth_client's own /callback URL from the incoming HTTP request (works in Cloud Shell Web Preview & localhost)."""
+    env_cb = os.getenv("OAUTH_CALLBACK_URL", "").strip()
+    if env_cb and "vertexaisearch.cloud.google.com" not in env_cb:
+        return env_cb
+    if raw_request is not None:
+        fwd_host = raw_request.headers.get("x-forwarded-host") or raw_request.headers.get("host")
+        if fwd_host:
+            fwd_proto = raw_request.headers.get("x-forwarded-proto") or raw_request.url.scheme or "http"
+            if "cloudshell.dev" in fwd_host or "googleusercontent.com" in fwd_host:
+                fwd_proto = "https"
+            return f"{fwd_proto}://{fwd_host}/callback"
+    cs_host = os.getenv("WEB_HOST") or os.getenv("DEVSHELL_WEB_HOST")
+    if cs_host:
+        return f"https://9000-{cs_host}/callback"
+    return "http://127.0.0.1:9000/callback"
+
+
+async def check_user_credential(user_id: str, raw_request: Optional[Request] = None) -> dict:
     """Checks whether the user already has a valid credential in GCP Agent Identity Credentials service.
     If not, returns the consent authorization URI and nonce from GCP.
     """
     binding = await get_dynamic_auth_binding()
     auth_provider = binding["auth_provider"].lstrip("/")
-    cs_host = os.getenv("WEB_HOST") or os.getenv("DEVSHELL_WEB_HOST")
-    continue_uri = os.getenv("OAUTH_CALLBACK_URL") or (
-        f"https://9000-{cs_host}/callback" if cs_host else binding["continue_uri"]
-    )
+    continue_uri = _resolve_callback_url(raw_request)
     scopes = binding["scopes"]
 
     headers = get_google_auth_headers()
@@ -407,7 +422,7 @@ class ResumeRequest(BaseModel):
 
 
 @app.post("/api/session")
-async def create_session(request: Optional[SessionRequest] = None):
+async def create_session(raw_request: Request, request: Optional[SessionRequest] = None):
     """Creates a new Reasoning Engine session on GEAP and checks upfront auth status."""
     try:
         user_id = request.user_id if request and request.user_id else "customer@cymbal-retail.com"
@@ -435,7 +450,7 @@ async def create_session(request: Optional[SessionRequest] = None):
             session_id = str(remote_session_name).split("/sessions/")[-1].split("/")[0]
 
         # Eagerly check if the user is authenticated in Agent Identity
-        cred_status = await check_user_credential(user_id)
+        cred_status = await check_user_credential(user_id, raw_request=raw_request)
         is_authenticated = cred_status.get("authenticated", False)
 
         global consent_sessions
@@ -467,7 +482,7 @@ async def create_session(request: Optional[SessionRequest] = None):
 
 
 @app.post("/api/chat")
-async def chat(request: ChatRequest):
+async def chat(request: ChatRequest, raw_request: Request):
     """Sends a chat message to the Reasoning Engine after verifying pre-authentication."""
     global consent_sessions
     max_attempts = 3
@@ -479,7 +494,7 @@ async def chat(request: ChatRequest):
             user_id = request.user_id or "customer@cymbal-retail.com"
 
             # Ensure user is pre-authenticated before sending query to reasoning engine
-            cred_status = await check_user_credential(user_id)
+            cred_status = await check_user_credential(user_id, raw_request=raw_request)
             if not cred_status.get("authenticated", False):
                 auth_uri = cred_status.get("auth_uri")
                 nonce = cred_status.get("nonce")
