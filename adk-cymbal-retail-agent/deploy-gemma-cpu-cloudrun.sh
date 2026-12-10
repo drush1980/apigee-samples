@@ -69,7 +69,7 @@ echo "--> Deploying Cloud Run service with 4 vCPUs, 8GB RAM, CPU-boost, and opti
 gcloud run deploy "$SERVICE_NAME" \
   --image="ollama/ollama:latest" \
   --command="sh" \
-  --args="-c,ollama serve & PID=\$!; sleep 3; ollama pull ${MODEL_NAME}; wait \$PID" \
+  --args="-c,OLLAMA_HOST=127.0.0.1:11434 ollama serve & PID=\$!; sleep 3; PULLED=0; for i in 1 2 3 4 5; do if OLLAMA_HOST=127.0.0.1:11434 ollama pull ${MODEL_NAME}; then PULLED=1; break; fi; sleep 5; done; kill \$PID 2>/dev/null || true; wait \$PID 2>/dev/null || true; [ \"\$PULLED\" = \"1\" ] || exit 1; exec env OLLAMA_HOST=0.0.0.0:11434 ollama serve" \
   --set-env-vars="OMP_NUM_THREADS=4,OLLAMA_NUM_PARALLEL=2,OLLAMA_FLASH_ATTENTION=1,OLLAMA_KEEP_ALIVE=-1,OLLAMA_MAX_LOADED_MODELS=1" \
   --port=11434 \
   --cpu=4 \
