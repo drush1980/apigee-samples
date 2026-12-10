@@ -30,18 +30,19 @@
                   "infoTypes":[
                     {
                       "name":"EMAIL_ADDRESS"
+                    },
+                    {
+                      "name":"PHONE_NUMBER"
+                    },
+                    {
+                      "name":"US_SOCIAL_SECURITY_NUMBER"
+                    },
+                    {
+                      "name":"CREDIT_CARD_NUMBER"
                     }
                   ],
                   "primitiveTransformation":{
-                    "characterMaskConfig":{
-                      "maskingCharacter":"*",
-                      "reverseOrder":false,
-                      "charactersToIgnore":[
-                        {
-                          "charactersToSkip":"@"
-                        }
-                      ]
-                    }
+                    "replaceWithInfoTypeConfig":{}
                   }
                 }
               ]
@@ -51,6 +52,15 @@
             "infoTypes": [
               {
                 "name":"EMAIL_ADDRESS"
+              },
+              {
+                "name":"PHONE_NUMBER"
+              },
+              {
+                "name":"US_SOCIAL_SECURITY_NUMBER"
+              },
+              {
+                "name":"CREDIT_CARD_NUMBER"
               }
             ],
             "minLikelihood": "POSSIBLE",
