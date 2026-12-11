@@ -888,7 +888,7 @@ func main() {
 		}()
 	}
 
-	log.Println("Server listening on :8080")
+	log.Println("Server listening on http://127.0.0.1:8080")
 	if err := http.ListenAndServe(":8080", mux); err != nil {
 		log.Fatal(err)
 	}
