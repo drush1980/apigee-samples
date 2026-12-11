@@ -1,8 +1,8 @@
 # Apigee AI Agents Workshop — Playwright End-to-End Test Suite
 
-Automated browser + API end-to-end validation suite for the **Apigee AI Agents Workshop (`enbl080-apigee-ai-agents-workshop`)**.
+Automated browser + API end-to-end validation suite for the **Apigee + Gemini Platform Agentic AI Workshop** (`ce650-agentic-ai-workshop-with-apigee-and-gemini-platform` / `enbl080-apigee-ai-agents-workshop`).
 
-It drives real **Google Cloud Console (Apigee API Hub, Apigee Proxy/Product UI, Custom Analytics Reports, Gemini Enterprise)**, **Google ADK Web UI** (including live 3-legged OAuth popup handshakes on `http://127.0.0.1:8000/dev-ui/`), and the **Go GenAI Analytics Dashboard (`http://127.0.0.1:8080`)**, verifying all **5 workshop tasks** and all **7 Activity Tracking assessments (`100/100`)**.
+It drives real **Google Cloud Console (Apigee API hub, Insights Tool/AI Performance, Proxy/Product UI, Agent Gateway, Custom Analytics Reports, Gemini Enterprise)**, **Google ADK Web UI** (including live 3-legged OAuth popup handshakes on `http://127.0.0.1:8000/dev-ui/`), the **bundled Gemini Platform OAuth Client (`http://127.0.0.1:9000`)** with Agent Gateway zero-trust egress policy verification, and the **Go GenAI Analytics Dashboard (`http://127.0.0.1:8080`)**, verifying all **5 workshop tasks** and all **7 Activity Tracking assessments (`100/100`)**.
 
 ---
 
